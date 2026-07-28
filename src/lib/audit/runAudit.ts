@@ -1,5 +1,5 @@
-import { chromium } from "playwright";
-import type { Browser, Page } from "playwright";
+import { chromium as playwrightCore } from "playwright-core";
+import type { Browser, Page } from "playwright-core";
 import AxeBuilder from "@axe-core/playwright";
 import type { AxeResults } from "axe-core";
 import {
@@ -53,8 +53,19 @@ export type RawAuditResult = {
 };
 
 async function launchBrowser(): Promise<Browser> {
+  if (process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME) {
+    const chromiumSparticuz = (await import("@sparticuz/chromium")).default;
+    const executablePath = await chromiumSparticuz.executablePath();
+    return await playwrightCore.launch({
+      args: chromiumSparticuz.args,
+      executablePath,
+      headless: true,
+    });
+  }
+
   try {
-    return await chromium.launch({
+    const playwright = await import("playwright");
+    return await playwright.chromium.launch({
       headless: true,
       args: ["--disable-dev-shm-usage", "--no-sandbox", "--disable-gpu"],
     });
@@ -68,7 +79,8 @@ async function launchBrowser(): Promise<Browser> {
       throw error;
     }
 
-    return chromium.launch({
+    const playwright = await import("playwright");
+    return await playwright.chromium.launch({
       channel: "chrome",
       headless: true,
       args: ["--disable-dev-shm-usage", "--no-sandbox", "--disable-gpu"],
@@ -174,7 +186,8 @@ export async function runAudit(urlInput: string): Promise<RawAuditResult> {
       throw new AuditError(message, "NAVIGATION");
     }
 
-    const axeResults = await new AxeBuilder({ page })
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const axeResults = await new AxeBuilder({ page: page as any })
       .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
       .analyze();
 
